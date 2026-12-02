@@ -399,6 +399,16 @@ test('format: repost separa las oraciones de un texto largo, una por línea', ()
   ], 'Anufa');
   assert.ok(out2.includes('I have 3.5M power.'));
   assert.ok(!out2.includes('I have 3.\n5M power.'));
+  // Escrituras no latinas: ruso (mayúscula cirílica), japonés (。sin
+  // espacio) y chino (. sin espacio) también se separan por oración.
+  const out3 = buildRepostContent('Hola. ¿Cómo están?', 'es', [
+    { to: 'ru', text: 'Всем привет. Как дела?' },
+    { to: 'ja', text: '皆さん、こんにちは。調子はどう?' },
+    { to: 'zh-Hans', text: '大家好。你好吗？' },
+  ], 'Anufa');
+  assert.ok(out3.includes('**Anufa 🇷🇺:** Всем привет.\nКак дела?'));
+  assert.ok(out3.includes('**Anufa 🇯🇵:** 皆さん、こんにちは。\n調子はどう?'));
+  assert.ok(out3.includes('**Anufa 🇨🇳:** 大家好。\n你好吗？'));
 });
 
 test('format: repost sin bandera asignada usa el endónimo en la etiqueta', () => {

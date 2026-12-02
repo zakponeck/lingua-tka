@@ -25,14 +25,18 @@ export function truncateText(text, max) {
 // final con cada línea como "**etiqueta:** contenido".
 // Separa un texto en oraciones, una por línea, para que las frases
 // largas no lleguen como un solo bloque pegado. Se corta después de
-// ".", "!" "?" o "…" cuando sigue una mayúscula, un dígito o un signo
-// de apertura (¿ ¡ " «). No se corta dentro de decimales como "3.5".
-// Los saltos de línea que ya trae el texto se respetan.
+// ".", "!" "?" o "…" (y sus equivalentes no latinos: 。！？। ॥ ؟)
+// cuando sigue una mayúscula, una letra sin mayúsculas/minúsculas
+// (china, japonesa, coreana, árabe, hindi…), un dígito o un signo de
+// apertura (¿ ¡ " «). No se corta dentro de decimales como "3.5".
+// Los saltos de línea que ya trae el texto se respetan. El tailandés
+// no marca el fin de oración con ningún signo, así que no se puede
+// separar por puntuación.
 function splitSentences(text) {
   const splitLine = (line) => {
     const parts = [];
     let start = 0;
-    const re = /([.!?…]+["”'»)\]]?)\s+(?=[A-ZÀ-ÖØ-ÞĄĆĘŁŃÓŚŹŻ0-9¿¡"“«])/gu;
+    const re = /([.!?…。！？।॥؟]+["”'»)\]]?)\s*(?=[\p{Lu}\p{Lo}\p{N}¿¡"“«])/gu;
     let m;
     while ((m = re.exec(line)) !== null) {
       const punctEnd = m.index + m[1].length;
