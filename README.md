@@ -28,12 +28,15 @@ El admin agrega canales con `/canal agregar`. Cada canal tiene su propio
   traducir en modo automático (los archivos se reflejan solo si el canal
   está vinculado, ver abajo).
 
-### Canales vinculados (reflejo bilingüe)
+### Canales vinculados (reflejo en grupo, como Lingua Link)
 
-Dos canales como versiones en dos idiomas del mismo canal:
+Varios canales como versiones en distintos idiomas del mismo canal:
+un mensaje en cualquiera se traduce y se refleja en todos los demás,
+cada uno en su idioma, con sus archivos (imágenes, videos).
 
 ```
 /canal vincular #chat-es español #chat-en English
+/canal vincular #chat-es español #chat-ja japonés
 ```
 
 - Cuando alguien escribe en un canal vinculado, el bot traduce el texto al
@@ -150,7 +153,7 @@ VoxBot ya se une a voz, transcribe con Groq Whisper y traduce en vivo.
 | `/canal quitar <canal>` | Admin | Quita un canal (también quita su vínculo, si tenía). |
 | `/canal listar` | Admin | Canales con su modo, y vínculos (canal → idioma). |
 | `/canal modo <canal> <repost\|respuesta>` | Admin | Cambia el modo de un canal. |
-| `/canal vincular <canal-A> <idioma-A> <canal-B> <idioma-B>` | Admin | Enlaza dos canales como versiones en dos idiomas. |
+| `/canal vincular <canal-A> <idioma-A> <canal-B> <idioma-B>` | Admin | Enlaza dos canales; si uno ya está en un grupo, el otro se suma a ese grupo. |
 | `/canal desvincular <canal>` | Admin | Quita el vínculo de un canal. |
 | `/idiomas agregar <idioma>` | Admin | Agrega un idioma destino (nombre o código). |
 | `/idiomas quitar <idioma>` | Admin | Quita un idioma destino (no el último). |

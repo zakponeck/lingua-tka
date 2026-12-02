@@ -88,10 +88,22 @@ export function createStore(dataDir) {
       : [...DEFAULT_LANGUAGES];
     const limit = Number.isFinite(cfg.languageLimit) && cfg.languageLimit >= 1
       ? Math.floor(cfg.languageLimit) : DEFAULT_LANGUAGE_LIMIT;
-    const links = Array.isArray(cfg.links)
-      ? cfg.links.filter((l) => l && l.a && l.b && l.langA && l.langB)
-          .map((l) => ({ a: String(l.a), langA: String(l.langA), b: String(l.b), langB: String(l.langB) }))
-      : [];
+    const links = Array.isArray(cfg.links) ? cfg.links.flatMap((l) => {
+      let channels = [];
+      if (Array.isArray(l?.channels)) {
+        channels = l.channels
+          .filter((c) => c && typeof c.id === 'string' && getLanguage(c.lang))
+          .map((c) => ({ id: String(c.id), lang: getLanguage(c.lang).code }));
+      } else if (l && l.a && l.b && getLanguage(l.langA) && getLanguage(l.langB)) {
+        // Migración del formato viejo (pares) al formato de grupos.
+        channels = [
+          { id: String(l.a), lang: getLanguage(l.langA).code },
+          { id: String(l.b), lang: getLanguage(l.langB).code },
+        ];
+      }
+      const unique = [...new Map(channels.map((c) => [c.id, c])).values()];
+      return unique.length >= 2 ? [{ channels: unique }] : [];
+    }) : [];
     return {
       channels,
       languages: languages.length ? languages : [...DEFAULT_LANGUAGES],
@@ -136,8 +148,11 @@ export function createStore(dataDir) {
     const id = String(channelId);
     const before = cfg.channels.length;
     cfg.channels = cfg.channels.filter((c) => c.id !== id);
-    // Quitar también los vínculos de ese canal, si los tenía.
-    cfg.links = cfg.links.filter((l) => l.a !== id && l.b !== id);
+    // Quitar también los vínculos de ese canal, si los tenía
+    // (y disolver el grupo si queda con menos de 2 canales).
+    cfg.links = cfg.links
+      .map((l) => ({ channels: l.channels.filter((c) => c.id !== id) }))
+      .filter((l) => l.channels.length >= 2);
     saveConfig(cfg);
     return { ok: before !== cfg.channels.length };
   }
@@ -216,37 +231,66 @@ export function createStore(dataDir) {
     return loadConfig().links;
   }
 
-  // Devuelve el vínculo visto desde un canal: a qué otro canal va y en qué
-  // idioma está cada lado. null si el canal no está vinculado.
+  // Devuelve el grupo visto desde un canal: en qué idioma está ese
+  // canal y a qué otros canales se refleja (cada uno en su idioma).
+  // null si el canal no está en ningún grupo.
   function getLinkFor(channelId) {
     const id = String(channelId);
-    const link = loadConfig().links.find((l) => l.a === id || l.b === id);
-    if (!link) return null;
-    if (link.a === id) return { otherId: link.b, myLang: link.langA, otherLang: link.langB };
-    return { otherId: link.a, myLang: link.langB, otherLang: link.langA };
+    const group = loadConfig().links.find((l) => l.channels.some((c) => c.id === id));
+    if (!group) return null;
+    const me = group.channels.find((c) => c.id === id);
+    return { myLang: me.lang, others: group.channels.filter((c) => c.id !== id) };
   }
 
+  // Enlazar dos canales. Si uno ya está en un grupo, el otro se suma a
+  // ese grupo (así los 5 canales de idiomas quedan en un solo grupo,
+  // como Lingua Link). Si están en grupos distintos, hay que
+  // desvincular primero uno de los dos.
   function addLink(a, langA, b, langB) {
     const cfg = loadConfig();
     const idA = String(a);
     const idB = String(b);
     if (idA === idB) return { ok: false, error: 'same' };
     if (!getLanguage(langA) || !getLanguage(langB)) return { ok: false, error: 'invalid-lang' };
-    if (cfg.links.some((l) => [l.a, l.b].includes(idA) || [l.a, l.b].includes(idB))) {
-      return { ok: false, error: 'already-linked' };
+    const codeA = getLanguage(langA).code;
+    const codeB = getLanguage(langB).code;
+    const groupA = cfg.links.find((l) => l.channels.some((c) => c.id === idA));
+    const groupB = cfg.links.find((l) => l.channels.some((c) => c.id === idB));
+    if (groupA && groupB && groupA !== groupB) return { ok: false, error: 'different-groups' };
+    if (groupA && groupB) return { ok: false, error: 'already-linked' }; // mismo grupo
+    if (groupA) {
+      groupA.channels.find((c) => c.id === idA).lang = codeA;
+      groupA.channels.push({ id: idB, lang: codeB });
+      saveConfig(cfg);
+      return { ok: true, group: groupA.channels };
     }
-    cfg.links.push({ a: idA, langA: getLanguage(langA).code, b: idB, langB: getLanguage(langB).code });
+    if (groupB) {
+      groupB.channels.find((c) => c.id === idB).lang = codeB;
+      groupB.channels.push({ id: idA, lang: codeA });
+      saveConfig(cfg);
+      return { ok: true, group: groupB.channels };
+    }
+    cfg.links.push({ channels: [
+      { id: idA, lang: codeA },
+      { id: idB, lang: codeB },
+    ] });
     saveConfig(cfg);
-    return { ok: true };
+    return { ok: true, group: cfg.links[cfg.links.length - 1].channels };
   }
 
   function removeLink(channelId) {
     const cfg = loadConfig();
     const id = String(channelId);
-    const before = cfg.links.length;
-    cfg.links = cfg.links.filter((l) => l.a !== id && l.b !== id);
+    let removed = false;
+    cfg.links = cfg.links
+      .map((l) => {
+        const channels = l.channels.filter((c) => c.id !== id);
+        if (channels.length !== l.channels.length) removed = true;
+        return { channels };
+      })
+      .filter((l) => l.channels.length >= 2); // un grupo de 1 se disuelve
     saveConfig(cfg);
-    return { ok: before !== cfg.links.length };
+    return { ok: removed };
   }
 
   // ---- Idioma preferido por usuario (/mi-idioma) ----

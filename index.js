@@ -149,30 +149,32 @@ async function getOrCreateWebhook(channel) {
   });
 }
 
-// ---- Canales vinculados (reflejo bilingüe) ----
+// ---- Canales vinculados (reflejo en grupo, como Lingua Link) ----
 
 async function handleMirror(message, link) {
-  const targetId = link.otherId;
-  const targetLang = link.otherLang;
+  const others = link.others || [];
+  if (!others.length) return;
   const text = (message.content || '').trim();
   const hasFiles = message.attachments.size > 0;
   if (!text && !hasFiles) return;
 
-  // Guard de uso: el reflejo también gasta caracteres de Azure.
-  const projected = text ? billableChars(text, 1) : 0;
+  // Guard de uso: el reflejo también gasta caracteres de Azure
+  // (un texto × cada canal destino del grupo).
+  const projected = text ? billableChars(text, others.length) : 0;
   if (projected > 0 && wouldExceedCap(projected)) {
     console.log(`Reflejo pausado por límite mensual (canal ${message.channelId}).`);
     return;
   }
 
-  let translated = null;
+  // UNA sola llamada a Azure con todos los idiomas destino del grupo.
+  let translations = [];
   let detectedCode = null;
   if (text) {
     try {
-      const result = await translateText(text, [targetLang], { key: AZURE_KEY, region: AZURE_REGION });
+      const result = await translateText(text, others.map((o) => o.lang), { key: AZURE_KEY, region: AZURE_REGION });
       detectedCode = result.detected?.language || null;
-      translated = result.translations[0]?.text || text;
-      const added = store.addChars(billableChars(text, 1));
+      translations = others.map((o, i) => result.translations[i]?.text || text);
+      const added = store.addChars(billableChars(text, others.length));
       if (added.crossed80) await checkWarn80();
     } catch (err) {
       console.error('Error al traducir para el reflejo:', err.message);
@@ -180,39 +182,43 @@ async function handleMirror(message, link) {
     }
   }
 
-  let targetChannel;
-  try {
-    targetChannel = await client.channels.fetch(targetId);
-  } catch {
-    console.error(`Reflejo: no se encontró el canal vinculado ${targetId}.`);
-    return;
-  }
-  if (!targetChannel || !targetChannel.isTextBased() || targetChannel.isDMBased()) return;
-
   const authorName = message.member?.displayName || message.author.username;
   const avatarURL = message.author.displayAvatarURL();
   const { files, failed } = hasFiles
     ? await downloadAttachments(message.attachments, MAX_MIRROR_BYTES)
     : { files: [], failed: [] };
 
-  const content = buildMirrorContent({
-    translated,
-    authorName,
-    sourceChannelId: message.channelId,
-    failed,
-  });
+  for (let i = 0; i < others.length; i++) {
+    const target = others[i];
+    let targetChannel;
+    try {
+      targetChannel = await client.channels.fetch(target.id);
+    } catch {
+      console.error(`Reflejo: no se encontró el canal vinculado ${target.id}.`);
+      continue;
+    }
+    if (!targetChannel || !targetChannel.isTextBased() || targetChannel.isDMBased()) continue;
 
-  try {
-    const webhook = await getOrCreateWebhook(targetChannel);
-    await webhook.send({
-      content,
-      username: authorName,
-      avatarURL,
-      files: files.length ? files : undefined,
+    const content = buildMirrorContent({
+      translated: text ? translations[i] : null,
+      authorName,
+      sourceChannelId: message.channelId,
+      failed,
     });
-    console.log(`Reflejo: mensaje ${message.id} -> #${targetId} (${targetLang})${detectedCode ? ` desde ${detectedCode}` : ''}.`);
-  } catch (err) {
-    console.error('Error al publicar el reflejo:', err.message);
+
+    try {
+      const webhook = await getOrCreateWebhook(targetChannel);
+      await webhook.send({
+        content,
+        username: authorName,
+        avatarURL,
+        // Adjuntos nuevos por canal (mismo contenido, otro envío).
+        files: files.length ? files.map((f) => new AttachmentBuilder(f.attachment, { name: f.name })) : undefined,
+      });
+      console.log(`Reflejo: mensaje ${message.id} -> #${target.id} (${target.lang})${detectedCode ? ` desde ${detectedCode}` : ''}.`);
+    } catch (err) {
+      console.error('Error al publicar el reflejo:', err.message);
+    }
   }
 }
 
@@ -467,7 +473,7 @@ const commands = [
         ).setRequired(true)))
     .addSubcommand((s) => s
       .setName('vincular')
-      .setDescription('Enlazar dos canales como versiones en dos idiomas del mismo canal.')
+      .setDescription('Enlazar canales como versiones en distintos idiomas del mismo canal (grupo, como Lingua Link).')
       .addChannelOption((o) => o.setName('canal-a').setDescription('Primer canal.').addChannelTypes(ChannelType.GuildText).setRequired(true))
       .addStringOption((o) => o.setName('idioma-a').setDescription('Idioma del primer canal (nombre o código, p. ej. español o es).').setRequired(true).setAutocomplete(true))
       .addChannelOption((o) => o.setName('canal-b').setDescription('Segundo canal.').addChannelTypes(ChannelType.GuildText).setRequired(true))
@@ -532,7 +538,7 @@ function linksListText() {
   const links = store.getLinks();
   if (!links.length) return 'Ningún vínculo.';
   return links
-    .map((l) => `<#${l.a}> (${languageLabel(l.langA)}) ↔ <#${l.b}> (${languageLabel(l.langB)})`)
+    .map((l) => l.channels.map((c) => `<#${c.id}> (${languageLabel(c.lang)})`).join(' ↔ '))
     .join('\n');
 }
 
@@ -595,10 +601,13 @@ async function handleCanal(interaction) {
     if (!res.ok && res.error === 'same') {
       await interaction.reply({ content: '❌ No se puede vincular un canal consigo mismo.', ephemeral: true });
     } else if (!res.ok && res.error === 'already-linked') {
-      await interaction.reply({ content: '❌ Uno de esos canales ya está vinculado. Quita el vínculo primero con /canal desvincular.', ephemeral: true });
+      await interaction.reply({ content: '❌ Esos dos canales ya están en el mismo grupo.', ephemeral: true });
+    } else if (!res.ok && res.error === 'different-groups') {
+      await interaction.reply({ content: '❌ Esos canales están en grupos distintos. Quita uno con /canal desvincular primero.', ephemeral: true });
     } else {
+      const members = res.group.map((c) => `<#${c.id}> (${languageLabel(c.lang)})`).join(' ↔ ');
       await interaction.reply({
-        content: `✅ Canales vinculados:\n<#${channelA.id}> (${languageLabel(langA.code)}) ↔ <#${channelB.id}> (${languageLabel(langB.code)})\nLos mensajes se traducen y los archivos (imágenes, videos) se reflejan en ambos sentidos.`,
+        content: `✅ Grupo vinculado:\n${members}\nLos mensajes se traducen y los archivos (imágenes, videos) se reflejan en todos los canales del grupo.`,
         ephemeral: true,
       });
     }

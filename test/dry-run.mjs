@@ -115,19 +115,46 @@ test('store: vincular/desvincular, ambos sentidos, cualquier idioma de Azure', (
   const s = createStore(tmpDir());
   assert.equal(s.addLink('111', 'es', '222', 'ja').ok, true);
   // Visto desde cada lado.
-  assert.deepEqual(s.getLinkFor('111'), { otherId: '222', myLang: 'es', otherLang: 'ja' });
-  assert.deepEqual(s.getLinkFor('222'), { otherId: '111', myLang: 'ja', otherLang: 'es' });
+  assert.deepEqual(s.getLinkFor('111'), { myLang: 'es', others: [{ id: '222', lang: 'ja' }] });
+  assert.deepEqual(s.getLinkFor('222'), { myLang: 'ja', others: [{ id: '111', lang: 'es' }] });
   // No solo es/en/pl: japonés, francés, alemán, rumano también valen.
   const s2 = createStore(tmpDir());
   assert.equal(s2.addLink('1', 'fr', '2', 'de').ok, true);
   assert.equal(s2.addLink('3', 'ro', '4', 'ko').ok, true);
   // Errores.
   assert.equal(s.addLink('111', 'es', '111', 'en').error, 'same');
-  assert.equal(s.addLink('111', 'es', '333', 'en').error, 'already-linked');
+  assert.equal(s.addLink('111', 'es', '222', 'ja').error, 'already-linked'); // mismo grupo
   assert.equal(s.addLink('333', 'xx', '444', 'en').error, 'invalid-lang');
   assert.equal(s.removeLink('222').ok, true);
   assert.equal(s.getLinkFor('111'), null);
   assert.equal(s.removeLink('222').ok, false);
+});
+
+test('store: grupos de canales vinculados (como Lingua Link), migración de pares', () => {
+  const s = createStore(tmpDir());
+  // Un par es un grupo de 2; sumar un tercer canal lo agranda.
+  assert.equal(s.addLink('111', 'es', '222', 'pl').ok, true);
+  assert.equal(s.addLink('111', 'es', '333', 'ja').ok, true);
+  assert.deepEqual(s.getLinkFor('111'), { myLang: 'es', others: [{ id: '222', lang: 'pl' }, { id: '333', lang: 'ja' }] });
+  assert.deepEqual(s.getLinkFor('333'), { myLang: 'ja', others: [{ id: '111', lang: 'es' }, { id: '222', lang: 'pl' }] });
+  // Otro grupo aparte: mezclar grupos no vale.
+  assert.equal(s.addLink('444', 'en', '555', 'fr').ok, true);
+  assert.equal(s.addLink('111', 'es', '444', 'en').error, 'different-groups');
+  // Quitar un canal lo saca del grupo; si quedan menos de 2, se disuelve.
+  assert.equal(s.removeLink('333').ok, true);
+  assert.deepEqual(s.getLinkFor('111'), { myLang: 'es', others: [{ id: '222', lang: 'pl' }] });
+  assert.equal(s.removeLink('222').ok, true);
+  assert.equal(s.getLinkFor('111'), null);
+  assert.deepEqual(s.getLinks(), [{ channels: [{ id: '444', lang: 'en' }, { id: '555', lang: 'fr' }] }]);
+  // Migración: un par guardado en el formato viejo se lee como grupo.
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({
+    channels: [], languages: ['es', 'en'], languageLimit: 25,
+    links: [{ a: '111', langA: 'es', b: '222', langB: 'pl' }],
+  }));
+  const s2 = createStore(dir);
+  assert.deepEqual(s2.getLinks(), [{ channels: [{ id: '111', lang: 'es' }, { id: '222', lang: 'pl' }] }]);
+  assert.deepEqual(s2.getLinkFor('222'), { myLang: 'pl', others: [{ id: '111', lang: 'es' }] });
 });
 
 test('store: la configuración persiste en disco entre arranques', () => {
@@ -141,7 +168,7 @@ test('store: la configuración persiste en disco entre arranques', () => {
   const s2 = createStore(dir);
   assert.equal(s2.getChannel('111').mode, 'respuesta');
   assert.ok(s2.getLanguages().includes('ja'));
-  assert.deepEqual(s2.getLinkFor('111'), { otherId: '222', myLang: 'es', otherLang: 'en' });
+  assert.deepEqual(s2.getLinkFor('111'), { myLang: 'es', others: [{ id: '222', lang: 'en' }] });
   assert.equal(s2.getUserLanguage('user-1'), 'pl');
 });
 
