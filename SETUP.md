@@ -21,7 +21,7 @@ Cuentas (decidido por Brandon, 2026-12-02):
    inicial (el repo ya trae README.md).
 3. Subir todos los archivos de `~/workspace/lingua-tka/`:
    `index.js`, `package.json`, `render.yaml`, `.env.example`,
-   `.gitignore`, `README.md`, `SETUP.md`, `src/` (6 archivos),
+   `.gitignore`, `README.md`, `SETUP.md`, `src/` (5 archivos),
    `test/dry-run.mjs`. **NO subir** `.env` (no existe en local) ni
    `node_modules/` ni `data/`.
 4. Verificar que el repo quedó en
@@ -115,16 +115,14 @@ Cuentas (decidido por Brandon, 2026-12-02):
    - `/traducir texto: Dzień dobry idioma: español` → responde
      "Buenos días" (o similar).
    - `/mi-idioma polaco` → confirma el idioma preferido (muestra
-     `🇵🇱 polski (pl)`) y el estado de la traducción por MD (desactivada).
+     `polski (pl)`) y el estado de la traducción por MD (desactivada).
    - `/traducir texto: Good morning` (sin idioma) → usa el preferido
-     (polski); la respuesta viene etiquetada con tu nombre y la bandera
-     (p. ej. `zakponeck 🇵🇱: Dzień dobry`).
+     (polski).
 2. **Modo repost** (por defecto en los canales agregados): escribir en
    `#chat-test` un mensaje en inglés (p. ej. `Hello everyone`) y
    verificar que el bot lo borra y lo re-publica con su nombre y avatar,
-   con el original y las traducciones etiquetadas con el nombre del
-   autor y la bandera del idioma de cada traducción
-   (p. ej. `Anufa 🇬🇧: Hello everyone`, `Anufa 🇵🇱: Dzień dobry`).
+   con el original y las traducciones etiquetadas con su endónimo
+   (español (es), polski (pl), …).
 3. **Modo respuesta**: `/canal modo canal: #chat-test modo: respuesta`,
    escribir otro mensaje y verificar que el bot responde sin borrar.
    Volver a dejar el modo que Brandon prefiera.
@@ -136,17 +134,15 @@ Cuentas (decidido por Brandon, 2026-12-02):
 5. **DM por persona (`/dm-auto`)**: con `/mi-idioma polaco` ya guardado,
    `/dm-auto on` → confirma la activación. Escribir en `#chat-test` un
    mensaje en español (p. ej. `Hola a todos`) y verificar que llega por
-   MD la traducción al polaco (compacta: etiqueta `Autor 🇵🇱: ...`,
-   traducción y canal). Escribir un mensaje en polaco → **no** debe
-   llegar MD (ya está en su idioma). `/dm-auto off` al terminar la
-   prueba (o dejarlo activado, según Brandon). `/mi-idioma` muestra si
-   el DM está activado.
+   MD la traducción al polaco (compacta: autor, canal y traducción).
+   Escribir un mensaje en polaco → **no** debe llegar MD (ya está en su
+   idioma). `/dm-auto off` al terminar la prueba (o dejarlo activado,
+   según Brandon). `/mi-idioma` muestra si el DM está activado.
 6. **Vínculos** (si Brandon quiere probarlos): crear dos canales de
    prueba o usar canales existentes, `/canal vincular` con sus idiomas,
    escribir texto + subir una imagen en uno y verificar que en el otro
-   aparece la traducción **con la imagen** y SIN bandera ni etiqueta
-   (solo el texto traducido, como la persona, en el idioma de ese
-   canal). `/canal desvincular` al terminar la prueba si no se quedan.
+   aparece la traducción **con la imagen**. `/canal desvincular` al
+   terminar la prueba si no se quedan.
 7. **Uso**: `/estado` debe mostrar los caracteres usados este mes.
 
 ## 7. Después de verificar: MohCitrus y Lingua Link
