@@ -4,9 +4,9 @@
 // usage.json).
 // OJO: en Render Free el sistema de archivos es efímero: cada despliegue
 // borra data/. Por eso la configuración se siembra desde variables de
-// entorno (TRANSLATE_CHANNELS, TRANSLATE_LANGUAGES, LANGUAGE_LIMIT) cuando
-// aún no existe el archivo, y el admin debe mantener esas variables
-// actualizadas con la lista final (ver README).
+// entorno (TRANSLATE_CHANNELS, TRANSLATE_LANGUAGES, LANGUAGE_LIMIT,
+// LINK_GROUPS) cuando aún no existe el archivo, y el admin debe mantener
+// esas variables actualizadas con la lista final (ver README).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +32,23 @@ function parseIdList(value) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+// Grupos de canales vinculados desde LINK_GROUPS, para que sobrevivan
+// a los despliegues igual que los canales y los idiomas.
+// Formato: "idCanal:idioma,idCanal:idioma;idCanal:idioma,..."
+// (grupos separados por ";", miembros por ",").
+function parseLinkGroups(value) {
+  if (!value) return [];
+  return String(value).split(';').flatMap((group) => {
+    const channels = group.split(',').flatMap((member) => {
+      const [id, lang] = member.split(':').map((s) => s.trim());
+      const code = getLanguage(lang)?.code;
+      return id && code ? [{ id, lang: code }] : [];
+    });
+    const unique = [...new Map(channels.map((c) => [c.id, c])).values()];
+    return unique.length >= 2 ? [{ channels: unique }] : [];
+  });
 }
 
 export function createStore(dataDir) {
@@ -71,7 +88,7 @@ export function createStore(dataDir) {
       channels,
       languages: languages.length ? [...new Set(languages)] : [...DEFAULT_LANGUAGES],
       languageLimit: Number.isFinite(limit) && limit >= 1 ? limit : DEFAULT_LANGUAGE_LIMIT,
-      links: [],
+      links: parseLinkGroups(process.env.LINK_GROUPS),
     };
   }
 

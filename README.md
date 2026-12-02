@@ -199,11 +199,11 @@ La configuración vive en `data/` (`config.json`, `user-languages.json`,
 efímero: cada despliegue borra `data/`.** Por eso:
 
 - Al arrancar sin `config.json`, el bot siembra la configuración desde
-  las variables de entorno `TRANSLATE_CHANNELS`, `TRANSLATE_LANGUAGES`
-  y `LANGUAGE_LIMIT`.
+  las variables de entorno `TRANSLATE_CHANNELS`, `TRANSLATE_LANGUAGES`,
+  `LANGUAGE_LIMIT` y `LINK_GROUPS`.
 - **Mantén esas variables actualizadas en Render con la lista final**
-  (canales y modos se pierden en cada despliegue si no están en la
-  variable; los idiomas y el límite también).
+  (canales, idiomas, límite y grupos vinculados se pierden en cada
+  despliegue si no están en la variable).
 - Los idiomas preferidos de `/mi-idioma`, los `/dm-auto` activados y el
   conteo de uso del mes se pierden en cada despliegue (el uso se reinicia
   en 0 ese mes).
@@ -220,6 +220,7 @@ Ver `.env.example`. Resumen:
 | `TRANSLATE_CHANNELS` | No | IDs de canales semilla, separados por comas. |
 | `TRANSLATE_LANGUAGES` | No | Idiomas destino semilla (`es,en,pl,ja,fr,de,it,zh-Hans,ko,tr,ro,pt,ru,uk,ar,hi,id,vi,th,ms,nl,sv,da,fi,nb`). |
 | `LANGUAGE_LIMIT` | No | Límite de idiomas destino (`25`). |
+| `LINK_GROUPS` | No | Grupos vinculados semilla: `idCanal:idioma,idCanal:idioma;...` (grupos separados por `;`). |
 | `GUILD_ID` | No | Servidor para registrar los slash commands al instante (TKA: `1325826176991887500`). Sin él, los comandos son globales y tardan hasta 1 hora. |
 | `MAX_MIRROR_BYTES` | No | Tamaño máximo de adjunto para re-subirlo (`8388608` = 8 MB). |
 | `PORT` | No | Puerto del servidor de salud (`3000`, Render lo asigna). |

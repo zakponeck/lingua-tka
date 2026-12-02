@@ -109,6 +109,24 @@ test('store: setLanguages reemplaza la lista de una vez (menú de /idiomas menu)
   assert.deepEqual(s.getLanguages(), ['es', 'en']);
 });
 
+test('store: siembra grupos vinculados desde LINK_GROUPS', () => {
+  const dir = tmpDir();
+  process.env.LINK_GROUPS = '111:es,222:pl,333:ja;444:en,555:fr';
+  const s = createStore(dir);
+  assert.deepEqual(s.getLinks(), [
+    { channels: [{ id: '111', lang: 'es' }, { id: '222', lang: 'pl' }, { id: '333', lang: 'ja' }] },
+    { channels: [{ id: '444', lang: 'en' }, { id: '555', lang: 'fr' }] },
+  ]);
+  assert.deepEqual(s.getLinkFor('333'), { myLang: 'ja', others: [{ id: '111', lang: 'es' }, { id: '222', lang: 'pl' }] });
+  delete process.env.LINK_GROUPS;
+  // Entradas inválidas se ignoran y un grupo de menos de 2 se descarta.
+  const dir2 = tmpDir();
+  process.env.LINK_GROUPS = '111:es;222:xx,333:ja';
+  const s2 = createStore(dir2);
+  assert.deepEqual(s2.getLinks(), []);
+  delete process.env.LINK_GROUPS;
+});
+
 // ---------- Canales vinculados ----------
 
 test('store: vincular/desvincular, ambos sentidos, cualquier idioma de Azure', () => {
