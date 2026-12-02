@@ -1,0 +1,27 @@
+# Render — servicio web gratuito para Lingua TKA.
+# Las variables marcadas con sync: false se ponen a mano en el panel de
+# Render (Environment). Nunca escribas claves reales en este archivo.
+services:
+  - type: web
+    name: lingua-tka
+    env: node
+    plan: free
+    repo: https://github.com/zakponeck/lingua-tka
+    branch: main
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: AZURE_TRANSLATOR_KEY
+        sync: false
+      - key: AZURE_TRANSLATOR_REGION
+        value: global
+      - key: TRANSLATE_CHANNELS
+        sync: false
+      - key: TRANSLATE_LANGUAGES
+        value: es,en,pl,ja,fr,de,it,zh-Hans,ko,tr,ro,pt,ru,uk,ar,hi,id,vi,th,ms,nl,sv,da,fi,nb
+      - key: LANGUAGE_LIMIT
+        value: "25"
+      - key: GUILD_ID
+        value: "1325826176991887500"
