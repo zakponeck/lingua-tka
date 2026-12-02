@@ -23,9 +23,42 @@ export function truncateText(text, max) {
 // Recorta los contenidos más largos hasta que el conjunto de líneas quepa
 // en el límite. `lines` es [{ label, text }]; el resultado es el texto
 // final con cada línea como "**etiqueta:** contenido".
+// Separa un texto en oraciones, una por línea, para que las frases
+// largas no lleguen como un solo bloque pegado. Se corta después de
+// ".", "!" "?" o "…" cuando sigue una mayúscula, un dígito o un signo
+// de apertura (¿ ¡ " «). No se corta dentro de decimales como "3.5".
+// Los saltos de línea que ya trae el texto se respetan.
+function splitSentences(text) {
+  const splitLine = (line) => {
+    const parts = [];
+    let start = 0;
+    const re = /([.!?…]+["”'»)\]]?)\s+(?=[A-ZÀ-ÖØ-ÞĄĆĘŁŃÓŚŹŻ0-9¿¡"“«])/gu;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      const punctEnd = m.index + m[1].length;
+      const beforePunct = line[m.index - 1] || '';
+      const afterSpace = line.slice(punctEnd).trimStart()[0] || '';
+      if (m[1].startsWith('.') && /\d/.test(beforePunct) && /\d/.test(afterSpace)) {
+        continue; // Decimal como 3.5: no es fin de oración.
+      }
+      parts.push(line.slice(start, punctEnd));
+      start = punctEnd + (m[0].length - m[1].length);
+      re.lastIndex = start;
+    }
+    parts.push(line.slice(start));
+    return parts.filter((s) => s.length > 0).join('\n');
+  };
+  return String(text || '')
+    .split('\n')
+    .map(splitLine)
+    .join('\n');
+}
+
 export function fitLines(lines, limit = DISCORD_LIMIT) {
-  const items = lines.map((l) => ({ label: l.label, text: String(l.text || '') }));
-  const render = () => items.map((i) => `${i.label} ${i.text}`).join('\n');
+  const items = lines.map((l) => ({ label: l.label, text: splitSentences(String(l.text || '')) }));
+  // Una línea en blanco entre entradas para que el repost no se vea
+  // como un muro de texto pegado.
+  const render = () => items.map((i) => `${i.label} ${i.text}`).join('\n\n');
   let guard = 0;
   while (render().length > limit && guard < 200) {
     guard += 1;

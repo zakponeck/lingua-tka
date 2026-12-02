@@ -22,6 +22,7 @@
 import 'dotenv/config';
 import http from 'node:http';
 import {
+  ActionRowBuilder,
   AttachmentBuilder,
   ChannelType,
   Client,
@@ -32,8 +33,10 @@ import {
   REST,
   Routes,
   SlashCommandBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
 } from 'discord.js';
-import { store, QUOTA_MONTHLY, CAP_CHARS, WARN_AT } from './src/store.js';
+import { store, QUOTA_MONTHLY, CAP_CHARS, WARN_AT, DEFAULT_LANGUAGES } from './src/store.js';
 import {
   getLanguage,
   languageLabel,
@@ -489,6 +492,9 @@ const commands = [
       .setName('listar')
       .setDescription('Ver los idiomas destino y el límite configurado.'))
     .addSubcommand((s) => s
+      .setName('menu')
+      .setDescription('Elegir los idiomas del repost en un menú desplegable (como MohCitrus).'))
+    .addSubcommand((s) => s
       .setName('limite')
       .setDescription('Fijar el máximo de idiomas destino permitidos.')
       .addIntegerOption((o) => o.setName('numero').setDescription('Máximo de idiomas destino (mínimo 1).').setMinValue(1).setMaxValue(50).setRequired(true))),
@@ -608,6 +614,37 @@ async function handleCanal(interaction) {
   }
 }
 
+const IDIOMAS_MENU_ID = 'lingua-idiomas-menu';
+
+// Menú desplegable para elegir los idiomas del repost (estilo MohCitrus).
+// Discord permite como máximo 25 opciones: se muestran los idiomas
+// actuales primero y se completa con la lista por defecto.
+function buildIdiomasMenuRow() {
+  const current = store.getLanguages();
+  const limit = store.getLanguageLimit();
+  const codes = [...new Set([...current, ...DEFAULT_LANGUAGES])].slice(0, 25);
+  const options = codes.map((code) => {
+    const lang = getLanguage(code);
+    return new StringSelectMenuOptionBuilder()
+      .setLabel(languageLabel(code))
+      .setDescription(lang?.es || code)
+      .setValue(code)
+      .setDefault(current.includes(code));
+  });
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(IDIOMAS_MENU_ID)
+    .setPlaceholder('Elige los idiomas del repost')
+    .setMinValues(1)
+    .setMaxValues(Math.min(limit, options.length))
+    .addOptions(options);
+  return new ActionRowBuilder().addComponents(menu);
+}
+
+function idiomasMenuText() {
+  return '**Idiomas del repost:** marca los idiomas que quieres que aparezcan en la traducción automática. Solo se muestran los marcados.\n'
+    + `Ahora: ${languagesListText()}\nPara un idioma fuera de esta lista usa /idiomas agregar.`;
+}
+
 async function handleIdiomas(interaction) {
   if (!(await requireAdmin(interaction))) return;
   const sub = interaction.options.getSubcommand();
@@ -643,6 +680,12 @@ async function handleIdiomas(interaction) {
     }
   } else if (sub === 'listar') {
     await interaction.reply({ content: `**Idiomas destino:**\n${languagesListText()}`, ephemeral: true });
+  } else if (sub === 'menu') {
+    if (store.getLanguages().length > 25) {
+      await interaction.reply({ content: '❌ La lista tiene más de 25 idiomas y el menú solo muestra 25. Quita algunos con /idiomas quitar y vuelve a abrir el menú.', ephemeral: true });
+      return;
+    }
+    await interaction.reply({ content: idiomasMenuText(), components: [buildIdiomasMenuRow()], ephemeral: true });
   } else if (sub === 'limite') {
     const n = interaction.options.getInteger('numero');
     const res = store.setLanguageLimit(n);
@@ -655,6 +698,23 @@ async function handleIdiomas(interaction) {
       : '';
     await interaction.reply({ content: `✅ Límite de idiomas destino: **${res.limit}**.${warn}`, ephemeral: true });
   }
+}
+
+async function handleIdiomasMenu(interaction) {
+  if (!(await requireAdmin(interaction))) return;
+  const res = store.setLanguages(interaction.values);
+  if (!res.ok && res.error === 'empty') {
+    await interaction.update({ content: '❌ Elige al menos un idioma.', components: [buildIdiomasMenuRow()] });
+    return;
+  }
+  if (!res.ok && res.error === 'limit') {
+    await interaction.update({ content: `❌ Solo caben ${res.limit} idioma(s). Quita alguno o sube el límite con /idiomas limite.`, components: [buildIdiomasMenuRow()] });
+    return;
+  }
+  await interaction.update({
+    content: `✅ Idiomas del repost actualizados.\n${languagesListText()}\n\nMarca otros si quieres cambiarlos:`,
+    components: [buildIdiomasMenuRow()],
+  });
 }
 
 async function handleTraducir(interaction) {
@@ -814,6 +874,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
         await interaction.respond(choices);
       }
+      return;
+    }
+    // Menú desplegable de idiomas (de /idiomas menu).
+    if (interaction.isStringSelectMenu()) {
+      if (interaction.customId === IDIOMAS_MENU_ID) await handleIdiomasMenu(interaction);
       return;
     }
     if (!interaction.isChatInputCommand()) return;

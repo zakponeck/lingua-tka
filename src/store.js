@@ -186,6 +186,19 @@ export function createStore(dataDir) {
     return { ok: true, code: lang.code };
   }
 
+  // Reemplazar la lista completa de idiomas destino de una vez
+  // (lo que elige el admin en el menú de /idiomas menu). Se respeta
+  // el límite y debe quedar al menos un idioma.
+  function setLanguages(codes) {
+    const cfg = loadConfig();
+    const wanted = [...new Set((codes || []).map((c) => getLanguage(c)?.code).filter(Boolean))];
+    if (!wanted.length) return { ok: false, error: 'empty' };
+    if (wanted.length > cfg.languageLimit) return { ok: false, error: 'limit', limit: cfg.languageLimit };
+    cfg.languages = wanted;
+    saveConfig(cfg);
+    return { ok: true, languages: wanted };
+  }
+
   function setLanguageLimit(n) {
     const cfg = loadConfig();
     if (!Number.isFinite(n) || n < 1) return { ok: false, error: 'invalid' };
@@ -369,7 +382,7 @@ export function createStore(dataDir) {
   return {
     loadConfig, saveConfig,
     getChannels, getChannel, addChannel, removeChannel, setChannelMode,
-    getLanguages, getLanguageLimit, addLanguage, removeLanguage, setLanguageLimit,
+    getLanguages, getLanguageLimit, addLanguage, removeLanguage, setLanguages, setLanguageLimit,
     getLinks, getLinkFor, addLink, removeLink,
     getUserLanguage, setUserLanguage,
     getDmAuto, getDmAutoUsers, setDmAuto, markDmFailed, takeDmFailed,

@@ -91,6 +91,24 @@ test('store: idiomas por defecto son 25, límite 25 (agregar/quitar/límite)', (
   assert.equal(s3.setLanguageLimit(0).ok, false);
 });
 
+test('store: setLanguages reemplaza la lista de una vez (menú de /idiomas menu)', () => {
+  const s = createStore(tmpDir());
+  assert.equal(s.setLanguages(['es', 'en', 'pl']).ok, true);
+  assert.deepEqual(s.getLanguages(), ['es', 'en', 'pl']);
+  // Códigos inválidos se ignoran y no se duplican.
+  assert.equal(s.setLanguages(['es', 'xx', 'en', 'es']).ok, true);
+  assert.deepEqual(s.getLanguages(), ['es', 'en']);
+  // Vacía no vale: debe quedar al menos un idioma.
+  assert.equal(s.setLanguages([]).ok, false);
+  assert.equal(s.setLanguages(['xx']).ok, false);
+  assert.deepEqual(s.getLanguages(), ['es', 'en']);
+  // Más que el límite no cabe.
+  const over = s.setLanguages(['es', 'en', 'pl', 'ja', 'fr', 'de', 'it', 'zh-Hans', 'ko', 'tr', 'ro', 'pt', 'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'ms', 'nl', 'sv', 'da', 'fi', 'nb', 'yue']);
+  assert.equal(over.ok, false);
+  assert.equal(over.error, 'limit');
+  assert.deepEqual(s.getLanguages(), ['es', 'en']);
+});
+
 // ---------- Canales vinculados ----------
 
 test('store: vincular/desvincular, ambos sentidos, cualquier idioma de Azure', () => {
@@ -366,6 +384,21 @@ test('format: modo repost muestra el original y las traducciones como "Autor �
   assert.ok(!out.includes('English (en):'));
   assert.ok(!out.includes('polski (pl):'));
   assert.ok(out.length <= 2000);
+});
+
+test('format: repost separa las oraciones de un texto largo, una por línea', () => {
+  const out = buildRepostContent('Hola a todos. ¿Cómo están? Es genial.', 'es', [
+    { to: 'en', text: 'Hello everyone. How are you? It is great.' },
+  ], 'Anufa');
+  // Cada oración en su propia línea, dentro de cada traducción.
+  assert.ok(out.includes('**Anufa 🇬🇧:** Hello everyone.\nHow are you?\nIt is great.'));
+  assert.ok(out.includes('**Original (🇪🇸 español (es)):** Hola a todos.\n¿Cómo están?\nEs genial.'));
+  // Los decimales no se parten como si fueran fin de oración.
+  const out2 = buildRepostContent('Tengo 3.5M de poder.', 'es', [
+    { to: 'en', text: 'I have 3.5M power.' },
+  ], 'Anufa');
+  assert.ok(out2.includes('I have 3.5M power.'));
+  assert.ok(!out2.includes('I have 3.\n5M power.'));
 });
 
 test('format: repost sin bandera asignada usa el endónimo en la etiqueta', () => {
